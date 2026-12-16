@@ -1,5 +1,7 @@
 # Poorna's Kitchen — Staff Console
-### UI/UX case study and developer handoff
+### UI/UX case study and production handover
+
+> **Production Implementation Status:** The static UI prototype described in this case study has been upgraded to a production **Vanilla HTML/CSS/JS + Supabase** application. Supabase Auth, `staff_profiles` verification, PostgreSQL RLS/RPCs, pagination, autocomplete, database-backed reports with CSV export, and configurable `loyalty_settings` are implemented. Prototype-era notes below referring to in-memory demo data are preserved for design-history context only.
 
 ---
 

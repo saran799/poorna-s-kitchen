@@ -36,7 +36,7 @@
 
 <!-- ============ LOGIN ============ -->
 <!-- ============ LOGIN ============ -->
-<main id="screen-login" class="screen-login" aria-labelledby="login-h">
+<main id="screen-login" class="screen-login" aria-labelledby="login-h" hidden>
 
   <div class="login-shell">
 
@@ -77,7 +77,7 @@
           <!-- Username -->
           <div class="login-field">
 
-            <label for="login-user">Username</label>
+            <label for="login-user">Email</label>
 
             <div class="login-input">
 
@@ -155,14 +155,14 @@
           <div class="login-options">
 
             <label class="login-remember">
-              <input type="checkbox" checked>
+              <input type="checkbox" id="login-remember" checked>
               <span>Remember me</span>
             </label>
 
             <button
               type="button"
               class="link-btn"
-             
+              id="forgot-pass-btn"
             >
               Forgot password?
             </button>
@@ -222,14 +222,19 @@
       <button class="sb-link" data-goto="settings"><svg class="ico"><use href="#i-settings"></use></svg>Settings</button>
     </nav>
 
-    <div class="sb-user">
-  <span class="avatar" id="staff-avatar">PK</span>
+    <div class="sb-foot">
+      <div class="sb-user">
+        <span class="avatar" id="staff-avatar">PK</span>
 
-  <div>
-    <strong id="staff-name">Staff</strong>
-    <span id="staff-email">Staff account</span>
-  </div>
-</div>
+        <div>
+          <strong id="staff-name">Staff</strong>
+          <span id="staff-email">Staff account</span>
+        </div>
+      </div>
+      <button class="sb-link" id="logout-btn" type="button">
+        <svg class="ico" aria-hidden="true"><use href="#i-logout"></use></svg>Sign out
+      </button>
+    </div>
   </aside>
   <div class="sb-scrim" id="sb-scrim" hidden></div>
 
@@ -314,13 +319,6 @@
             </div>
           </form>
 
-          <div class="try-row">
-            <span>Try:</span>
-            <button class="chip" data-fill="9876543210">9876543210</button>
-            <button class="chip" data-fill="9156784321">9156784321</button>
-            <button class="chip" data-fill="9000000000">9000000000</button>
-          </div>
-
           <div id="search-result" class="search-result"></div>
         </div>
       </section>
@@ -343,7 +341,20 @@
           <form id="add-form" novalidate>
             <div class="field">
               <label for="add-name">Customer name</label>
-              <input id="add-name" type="text" placeholder="As the customer gives it" autocomplete="off" aria-describedby="add-name-err">
+              <div class="suggest-wrap">
+                <input
+                  id="add-name"
+                  type="text"
+                  placeholder="As the customer gives it"
+                  autocomplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="add-name-suggest"
+                  aria-describedby="add-name-err"
+                >
+                <div class="suggest-list" id="add-name-suggest" role="listbox" hidden></div>
+              </div>
               <p class="field-err" id="add-name-err" hidden></p>
             </div>
             <div class="field">
@@ -424,40 +435,43 @@
       <!-- ---- REPORTS ---- -->
       <section class="screen" id="screen-reports" hidden>
         <div class="page-head">
-          <h1 class="page-title">Reports</h1>
-          <p class="page-sub">Exports and trends, once the counter data has built up.</p>
+          <div>
+            <h1 class="page-title">Reports</h1>
+            <p class="page-sub">Monthly visits, rewards, discounts and repeat customer summary.</p>
+          </div>
+          <button class="btn btn-primary" id="reports-export" type="button">Export CSV</button>
         </div>
-        <div class="placeholder-page">
-          <svg class="ico ph-ico"><use href="#i-reports"></use></svg>
-          <h2>Nothing to report yet</h2>
-          <p>Reporting is intentionally empty in this release. The dashboard already answers the daily question — how many visits and rewards happened. Anything beyond that needs a real business question behind it first.</p>
-          <ul class="ph-list">
-            <li>Monthly visits and rewards, exportable to CSV</li>
-            <li>Repeat-rate: how many first visits come back</li>
-            <li>Total discount given per month</li>
-          </ul>
-          <p class="ph-note">Business decision required: which of these the owner actually reviews, and how often.</p>
+        <div class="toolbar">
+          <input type="month" id="reports-month" aria-label="Select report month">
+          <button class="btn btn-quiet" id="reports-refresh" type="button">Refresh</button>
         </div>
+        <div id="reports-body"></div>
       </section>
 
       <!-- ---- SETTINGS ---- -->
       <section class="screen" id="screen-settings" hidden>
         <div class="page-head">
-          <h1 class="page-title">Settings</h1>
-          <p class="page-sub">Console and business preferences.</p>
+          <div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-sub">Console and business preferences.</p>
+          </div>
         </div>
+        <div id="settings-notice" hidden style="margin-bottom:16px"></div>
         <div class="settings-list">
-          <button class="setting-row" >
-            <span><strong>Staff profile</strong>Name, email and password</span><span class="row-meta">Counter staff</span>
+          <button class="setting-row" type="button" data-setting="staff">
+            <span><strong>Staff profile</strong>Name, email, role and password</span><span class="row-meta" id="set-staff-meta">Counter staff</span>
           </button>
-          <button class="setting-row" >
-            <span><strong>Loyalty card</strong>Stamps needed for a reward</span><span class="row-meta">5 visits</span>
+          <button class="setting-row" type="button" data-setting="cycle">
+            <span><strong>Loyalty card</strong>Stamps needed for a reward</span><span class="row-meta" id="set-cycle-meta">5 visits</span>
           </button>
-          <button class="setting-row" >
-            <span><strong>Default discount</strong>Pre-filled on the reward screen</span><span class="row-meta">10%</span>
+          <button class="setting-row" type="button" data-setting="discount">
+            <span><strong>Reward discount</strong>Default and maximum discount percentage</span><span class="row-meta" id="set-discount-meta">10%</span>
           </button>
-          <button class="setting-row">
-            <span><strong>Deleted customers</strong>How removal is handled</span><span class="row-meta">Archive</span>
+          <button class="setting-row" type="button" data-setting="business">
+            <span><strong>Business &amp; programme</strong>Display name and loyalty status</span><span class="row-meta" id="set-business-meta">Active</span>
+          </button>
+          <button class="setting-row" type="button" data-setting="archive">
+            <span><strong>Deleted customers</strong>How removal is handled</span><span class="row-meta" id="set-archive-meta">Archive</span>
           </button>
         </div>
       </section>
