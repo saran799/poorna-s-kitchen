@@ -121,7 +121,11 @@ const supabaseClient = window.supabase.createClient(
       lifetimeVisits: row.lifetime_visits,
       cycleVisits: row.current_cycle_visits,
       rewardsEarned: row.rewards_earned,
-      status: row.is_active ? 'active' : 'archived'
+      status: row.is_active ? 'active' : 'archived',
+      whatsappOptIn: row.whatsapp_opt_in === true,
+      whatsappOptedInAt: row.whatsapp_opted_in_at || null,
+      whatsappOptedOutAt: row.whatsapp_opted_out_at || null,
+      whatsappOptInSource: row.whatsapp_opt_in_source || null
     };
   }
 
@@ -410,7 +414,7 @@ const supabaseClient = window.supabase.createClient(
   async function findCustomerById(id) {
     const { data, error } = await supabaseClient
       .from('customers')
-      .select('id, name, phone, created_at, last_visit_at, lifetime_visits, current_cycle_visits, rewards_earned, is_active')
+      .select('id, name, phone, created_at, last_visit_at, lifetime_visits, current_cycle_visits, rewards_earned, is_active, whatsapp_opt_in, whatsapp_opted_in_at, whatsapp_opted_out_at, whatsapp_opt_in_source')
       .eq('id', id)
       .maybeSingle();
 
@@ -424,7 +428,7 @@ const supabaseClient = window.supabase.createClient(
   async function findCustomerByPhone(phone) {
     const { data, error } = await supabaseClient
       .from('customers')
-      .select('id, name, phone, created_at, last_visit_at, lifetime_visits, current_cycle_visits, rewards_earned, is_active')
+      .select('id, name, phone, created_at, last_visit_at, lifetime_visits, current_cycle_visits, rewards_earned, is_active, whatsapp_opt_in, whatsapp_opted_in_at, whatsapp_opted_out_at, whatsapp_opt_in_source')
       .eq('phone', phone)
       .maybeSingle();
     if (error) {
@@ -432,6 +436,55 @@ const supabaseClient = window.supabase.createClient(
       throw error;
     }
     return data ? upsertCustomerCache(mapCustomerRow(data)) : null;
+  }
+
+  async function saveWhatsAppConsent(customerId, optedIn, source) {
+    var payload = optedIn
+      ? {
+          whatsapp_opt_in: true,
+          whatsapp_opted_in_at: new Date().toISOString(),
+          whatsapp_opted_out_at: null,
+          whatsapp_opt_in_source: source || 'website_staff'
+        }
+      : {
+          whatsapp_opt_in: false,
+          whatsapp_opted_out_at: new Date().toISOString()
+        };
+
+    const { data: consentRow, error: consentError } = await supabaseClient
+      .from('customers')
+      .update(payload)
+      .eq('id', customerId)
+      .select('id, whatsapp_opt_in, whatsapp_opted_in_at, whatsapp_opted_out_at, whatsapp_opt_in_source')
+      .maybeSingle();
+
+    if (consentError) {
+      console.error('WhatsApp consent update failed:', {
+        customerId: customerId,
+        code: consentError.code,
+        message: consentError.message,
+        details: consentError.details,
+        hint: consentError.hint
+      });
+      toast('Could not update WhatsApp consent.', 'error');
+      return null;
+    }
+    if (!consentRow) {
+      console.error('WhatsApp consent update affected 0 rows (possible RLS or permission restriction):', {
+        customerId: customerId,
+        payload: payload
+      });
+      toast('WhatsApp consent update was blocked by permissions.', 'error');
+      return null;
+    }
+    var cached = byId(customerId);
+    if (cached) {
+      cached.whatsappOptIn = consentRow.whatsapp_opt_in === true;
+      cached.whatsappOptedInAt = consentRow.whatsapp_opted_in_at || null;
+      cached.whatsappOptedOutAt = consentRow.whatsapp_opted_out_at || null;
+      cached.whatsappOptInSource = consentRow.whatsapp_opt_in_source || null;
+    }
+    return consentRow;
   }
   function relativeDay(d) {
     if (!d) return '\u2014';
@@ -767,6 +820,9 @@ const supabaseClient = window.supabase.createClient(
           '</div>' +
           '</div>';
       } else if (c) {
+        var waStatusText = c.whatsappOptIn
+          ? 'WhatsApp updates: Opted in'
+          : (c.whatsappOptedOutAt ? 'WhatsApp updates: Withdrawn' : 'WhatsApp updates: Not opted in');
         $('#search-result').innerHTML =
           '<div class="result-card">' +
           '<div class="profile-id"><span class="avatar-xl">' + esc(initials(c.name)) + '</span>' +
@@ -775,6 +831,13 @@ const supabaseClient = window.supabase.createClient(
           loyaltyHTML(c) +
           '<p class="metric-foot">Lifetime visits ' + c.lifetimeVisits + ' \u00B7 Rewards ' + c.rewardsEarned +
           ' \u00B7 Last visit ' + relativeDay(c.lastVisit) + '</p>' +
+          '<div class="field" style="margin-top:14px">' +
+          '<p class="field-hint" id="search-wa-status" style="margin:0 0 8px">' + waStatusText + '</p>' +
+          '<label class="consent-check" for="search-whatsapp-opt-in">' +
+          '<input id="search-whatsapp-opt-in" type="checkbox" data-wa-customer-id="' + c.id + '"' + (c.whatsappOptIn ? ' checked' : '') + '>' +
+          '<span>I agree to receive visit updates and loyalty reward notifications from Poorna\'s Kitchen on WhatsApp.</span>' +
+          '</label>' +
+          '</div>' +
           '<div class="form-actions" style="margin-top:16px">' +
           '<button class="btn btn-primary" data-open-customer="' + c.id + '">Open customer</button>' +
           '<button class="btn btn-quiet" data-add-visit="' + c.id + '">Add visit</button>' +
@@ -931,6 +994,8 @@ const supabaseClient = window.supabase.createClient(
     hideNameSuggestions();
     $('#add-name').value = '';
     $('#add-phone').value = prefillPhone || '';
+    var waEl = $('#add-whatsapp-opt-in');
+    if (waEl) waEl.checked = false;
     setFieldError($('#add-name'), $('#add-name-err'), '');
     setFieldError($('#add-phone'), $('#add-phone-err'), '');
     $('#dup-notice').hidden = true;
@@ -945,10 +1010,12 @@ const supabaseClient = window.supabase.createClient(
 
     var nameEl = $('#add-name');
     var phoneEl = $('#add-phone');
+    var waOptInEl = $('#add-whatsapp-opt-in');
     var submitBtn = $('#add-submit');
 
     var name = nameEl.value.trim();
     var phone = phoneEl.value.trim();
+    var whatsappOptIn = Boolean(waOptInEl && waOptInEl.checked);
 
     var ok = true;
 
@@ -1056,6 +1123,43 @@ const supabaseClient = window.supabase.createClient(
       if (!data || !data.customer || !data.visit) {
         toast('Customer creation returned an unexpected result.', 'error');
         return;
+      }
+
+      var customerId = data.customer.id;
+      var consentPayload = whatsappOptIn
+        ? {
+            whatsapp_opt_in: true,
+            whatsapp_opted_in_at: new Date().toISOString(),
+            whatsapp_opt_in_source: 'website_registration'
+          }
+        : {
+            whatsapp_opt_in: false
+          };
+
+      const { data: consentRow, error: consentError } = await supabaseClient
+        .from('customers')
+        .update(consentPayload)
+        .eq('id', customerId)
+        .select('id, whatsapp_opt_in, whatsapp_opted_in_at, whatsapp_opt_in_source')
+        .maybeSingle();
+
+      if (consentError) {
+        console.error('WhatsApp consent update failed:', {
+          customerId: customerId,
+          code: consentError.code,
+          message: consentError.message,
+          details: consentError.details,
+          hint: consentError.hint
+        });
+        toast('Customer created, but WhatsApp consent could not be saved.', 'error');
+      } else if (!consentRow) {
+        console.error('WhatsApp consent update affected 0 rows (possible RLS or permission restriction):', {
+          customerId: customerId,
+          payload: consentPayload
+        });
+        toast('Customer created, but WhatsApp consent update was blocked by permissions.', 'error');
+      } else {
+        Object.assign(data.customer, consentRow);
       }
 
       var c = upsertCustomerCache(mapCustomerRow(data.customer));
@@ -3009,6 +3113,26 @@ const supabaseClient = window.supabase.createClient(
   if ($('#reports-month')) $('#reports-month').addEventListener('change', renderReports);
   if ($('#reports-refresh')) $('#reports-refresh').addEventListener('click', renderReports);
   if ($('#reports-export')) $('#reports-export').addEventListener('click', exportReportsCsv);
+
+  document.addEventListener('change', async function (e) {
+    var target = e.target;
+    if (!target || target.id !== 'search-whatsapp-opt-in') return;
+    var customerId = target.getAttribute('data-wa-customer-id');
+    if (!customerId) return;
+    var desired = Boolean(target.checked);
+    target.disabled = true;
+    var updated = await saveWhatsAppConsent(customerId, desired, 'find_customer');
+    target.disabled = false;
+    var statusEl = $('#search-wa-status');
+    if (!updated) {
+      target.checked = !desired;
+      return;
+    }
+    if (statusEl) {
+      statusEl.textContent = desired ? 'WhatsApp updates: Opted in' : 'WhatsApp updates: Withdrawn';
+    }
+    toast(desired ? 'WhatsApp consent saved.' : 'WhatsApp consent withdrawn.', 'success');
+  });
 
   /* -------------------------------------------------------
     20. BOOT
